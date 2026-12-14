@@ -327,11 +327,40 @@ export async function startServer() {
   app.locals.mongoClient = mongoClient
   app.locals.database = mongoClient.db(config.databaseName)
 
-  const server = app.listen(config.port, () => {
+  const server = app.listen(config.port, '0.0.0.0', () => {
     console.log(`After-school API listening on port ${config.port}`)
   })
 
-  server.on('close', () => mongoClient.close())
+  let mongoClosePromise
+  const closeMongoClient = () => {
+    if (!mongoClosePromise) {
+      mongoClosePromise = mongoClient.close()
+    }
+    return mongoClosePromise
+  }
+
+  const shutdown = () => {
+    server.close((error) => {
+      if (error) {
+        console.error('Could not close the HTTP server cleanly.')
+        process.exitCode = 1
+      }
+
+      closeMongoClient().catch(() => {
+        console.error('Could not close the MongoDB connection cleanly.')
+        process.exitCode = 1
+      })
+    })
+  }
+
+  server.once('close', () => {
+    process.off('SIGTERM', shutdown)
+    closeMongoClient().catch(() => {
+      console.error('Could not close the MongoDB connection cleanly.')
+      process.exitCode = 1
+    })
+  })
+  process.once('SIGTERM', shutdown)
   return server
 }
 
