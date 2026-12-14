@@ -1,0 +1,182 @@
+{
+  "info": {
+    "_postman_id": "b5f39d6a-65cf-4ef4-9c94-6cb9e7f4d39a",
+    "name": "After-School Club API",
+    "description": "Requests for the Express lesson and order API. Run GET /lessons first; its test stores the first lesson's MongoDB _id in the collection variable lessonId. The default baseUrl is local development. Change it to the deployed backend URL when needed.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "GET Lessons",
+      "description": "Retrieve the lesson catalogue. The test checks the JSON array and saves the first lesson ID for the POST and PUT examples.",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/lessons",
+        "description": "Returns lessons sorted by topic, including each lesson's MongoDB _id."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Returns HTTP 200', function () {",
+              "  pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test('Returns a JSON lesson array and stores a lesson ID', function () {",
+              "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+              "  const lessons = pm.response.json();",
+              "  pm.expect(lessons).to.be.an('array').that.is.not.empty;",
+              "  pm.expect(lessons[0]).to.have.property('_id');",
+              "  pm.collectionVariables.set('lessonId', lessons[0]._id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "POST Valid Order",
+      "description": "Submit one lesson space for Alex Smith. Requires GET Lessons to run first and at least one available space in the selected lesson.",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Alex Smith\",\n  \"phone\": \"07123456789\",\n  \"items\": [\n    {\n      \"lessonId\": \"{{lessonId}}\",\n      \"quantity\": 1\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/orders",
+        "description": "The API validates the customer and item, saves the order, and reduces availability in a transaction."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Creates the order with HTTP 201', function () {",
+              "  pm.response.to.have.status(201);",
+              "});",
+              "",
+              "pm.test('Returns order confirmation data', function () {",
+              "  const result = pm.response.json();",
+              "  pm.expect(result.message).to.eql('Order received.');",
+              "  pm.expect(result.order.name).to.eql('Alex Smith');",
+              "  pm.expect(result.order.items).to.be.an('array').that.is.not.empty;",
+              "  pm.expect(result.order.total).to.be.a('number');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "POST Invalid Order \u2014 Empty Items",
+      "description": "Example validation failure: the customer details are valid, but the empty items array is rejected with HTTP 400.",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Alex Smith\",\n  \"phone\": \"07123456789\",\n  \"items\": []\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/orders",
+        "description": "The route requires at least one lesson item."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Rejects the invalid order with HTTP 400', function () {",
+              "  pm.response.to.have.status(400);",
+              "});",
+              "",
+              "pm.test('Returns a validation error', function () {",
+              "  pm.expect(pm.response.json().error).to.be.a('string').and.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PUT Set Lesson Availability",
+      "description": "Set a lesson's available space to the absolute value 3. This sends a value to store; it does not subtract an order quantity.",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"space\": 3\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/lessons/{{lessonId}}",
+        "description": "Uses the MongoDB _id captured by GET Lessons. The PUT route updates permitted fields with $set and returns the updated lesson."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Updates the lesson with HTTP 200', function () {",
+              "  pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test('Returns the lesson with the absolute space value', function () {",
+              "  const lesson = pm.response.json();",
+              "  pm.expect(lesson._id).to.eql(pm.collectionVariables.get('lessonId'));",
+              "  pm.expect(lesson.space).to.eql(3);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "lessonId",
+      "value": "run-get-lessons-first",
+      "type": "string"
+    }
+  ]
+}
