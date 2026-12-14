@@ -1,7 +1,9 @@
 import 'dotenv/config'
 import { MongoClient } from 'mongodb'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const lessons = [
+export const initialLessons = [
   { topic: 'Mathematics', location: 'Colindale', price: 25, space: 5, icon: 'fa-solid fa-calculator' },
   { topic: 'English', location: 'Hampstead', price: 20, space: 5, icon: 'fa-solid fa-book-open' },
   { topic: 'Science', location: 'Brent Cross', price: 30, space: 5, icon: 'fa-solid fa-flask' },
@@ -14,26 +16,54 @@ const lessons = [
   { topic: 'Physical Education', location: 'Finchley', price: 26, space: 5, icon: 'fa-solid fa-futbol' }
 ]
 
-const uri = process.env.MONGODB_URI
-const databaseName = process.env.DB_NAME || 'after_school_club'
-
-if (!uri) {
-  throw new Error('MONGODB_URI is required. Add it to the backend .env file.')
-}
-
-const client = new MongoClient(uri)
-
-try {
-  await client.connect()
-  const collection = client.db(databaseName).collection('lesson')
+export async function seedLessons(collection) {
   const existingCount = await collection.countDocuments()
 
   if (existingCount > 0) {
-    console.log(`Seed skipped: the lesson collection already contains ${existingCount} records.`)
-  } else {
-    const result = await collection.insertMany(lessons)
-    console.log(`Inserted ${result.insertedCount} lessons into ${databaseName}.lesson.`)
+    return { skipped: true, existingCount }
   }
-} finally {
-  await client.close()
+
+  const result = await collection.insertMany(initialLessons)
+  return { skipped: false, insertedCount: result.insertedCount }
+}
+
+export async function runSeed({
+  environment = process.env,
+  createClient = (uri) => new MongoClient(uri),
+  logger = console
+} = {}) {
+  const uri = typeof environment.MONGODB_URI === 'string'
+    ? environment.MONGODB_URI.trim()
+    : ''
+
+  if (!uri) {
+    throw new Error('MONGODB_URI is required. Add it to the backend .env file.')
+  }
+
+  const databaseName = environment.DB_NAME || 'after_school_club'
+  const client = createClient(uri)
+
+  try {
+    await client.connect()
+    const collection = client.db(databaseName).collection('lesson')
+    const result = await seedLessons(collection)
+
+    if (result.skipped) {
+      logger.log(`Seed skipped: the lesson collection already contains ${result.existingCount} records.`)
+    } else {
+      logger.log(`Inserted ${result.insertedCount} lessons into ${databaseName}.lesson.`)
+    }
+
+    return result
+  } finally {
+    await client.close()
+  }
+}
+
+const isMainModule = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+if (isMainModule) {
+  runSeed().catch((error) => {
+    console.error(`Could not seed lessons: ${error.message}`)
+    process.exitCode = 1
+  })
 }
