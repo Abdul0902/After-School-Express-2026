@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" role="img" aria-labelledby="title">
+  <title id="title">Mathematics lesson illustration</title>
+  <rect width="320" height="180" rx="18" fill="#eef1ff"/>
+  <path d="M90 137 150 35l60 102H90Z" fill="#5369b5"/>
+  <path d="m126 108 24-42 24 42h-48Z" fill="#eef1ff"/>
+  <circle cx="245" cy="55" r="24" fill="#f5c969"/>
+  <path d="M235 55h20M245 45v20" stroke="#344b91" stroke-width="5" stroke-linecap="round"/>
+  <text x="160" y="163" text-anchor="middle" fill="#263247" font-family="Arial, sans-serif" font-size="16">Mathematics</text>
+</svg>
