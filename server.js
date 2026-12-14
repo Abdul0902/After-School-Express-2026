@@ -6,11 +6,92 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 export const app = express()
-const port = Number(process.env.PORT) || 3000
-const databaseName = process.env.DB_NAME || 'after_school_club'
-const allowedOrigins = (process.env.FRONTEND_ORIGIN || 'http://localhost:5173')
-  .split(',')
-  .map((origin) => origin.trim())
+const DEFAULT_PORT = 3000
+const DEFAULT_DATABASE_NAME = 'after_school_club'
+const DEFAULT_FRONTEND_ORIGINS = ['http://localhost:5173']
+const allowedOrigins = [...DEFAULT_FRONTEND_ORIGINS]
+
+function parseFrontendOrigins(value) {
+  if (value !== undefined && typeof value !== 'string') {
+    throw new Error('FRONTEND_ORIGIN must be a string containing HTTP(S) origins.')
+  }
+
+  const configuredOrigins = value === undefined
+    ? DEFAULT_FRONTEND_ORIGINS
+    : value.split(',')
+
+  if (!Array.isArray(configuredOrigins) || configuredOrigins.length === 0) {
+    throw new Error('FRONTEND_ORIGIN must contain one or more HTTP(S) origins.')
+  }
+
+  const normalizedOrigins = configuredOrigins.map((entry) => {
+    const origin = entry.trim()
+    let parsedOrigin
+
+    try {
+      parsedOrigin = new URL(origin)
+    } catch {
+      throw new Error('FRONTEND_ORIGIN must contain valid HTTP(S) origins separated by commas.')
+    }
+
+    if (
+      !['http:', 'https:'].includes(parsedOrigin.protocol) ||
+      parsedOrigin.username ||
+      parsedOrigin.password ||
+      parsedOrigin.pathname !== '/' ||
+      parsedOrigin.search ||
+      parsedOrigin.hash
+    ) {
+      throw new Error('FRONTEND_ORIGIN entries must be HTTP(S) origins without paths, credentials, queries, or fragments.')
+    }
+
+    return parsedOrigin.origin
+  })
+
+  return [...new Set(normalizedOrigins)]
+}
+
+export function loadConfig(environment = process.env) {
+  const mongoUri = typeof environment.MONGODB_URI === 'string'
+    ? environment.MONGODB_URI.trim()
+    : ''
+
+  if (!mongoUri) {
+    throw new Error('MONGODB_URI is required. Add it to the backend .env file.')
+  }
+
+  if (!/^mongodb(?:\+srv)?:\/\/\S+$/i.test(mongoUri)) {
+    throw new Error('MONGODB_URI must be a MongoDB connection string beginning with mongodb:// or mongodb+srv://.')
+  }
+
+  const portValue = environment.PORT === undefined ? String(DEFAULT_PORT) : String(environment.PORT).trim()
+  if (!/^\d+$/.test(portValue)) {
+    throw new Error('PORT must be an integer between 1 and 65535.')
+  }
+
+  const port = Number(portValue)
+  if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
+    throw new Error('PORT must be an integer between 1 and 65535.')
+  }
+
+  const databaseName = environment.DB_NAME === undefined
+    ? DEFAULT_DATABASE_NAME
+    : typeof environment.DB_NAME === 'string'
+      ? environment.DB_NAME.trim()
+      : ''
+
+  if (
+    !databaseName ||
+    Buffer.byteLength(databaseName, 'utf8') >= 64 ||
+    /[\/\\."$*<>:|?\0]/.test(databaseName)
+  ) {
+    throw new Error('DB_NAME must be a valid MongoDB database name shorter than 64 UTF-8 bytes.')
+  }
+
+  const frontendOrigins = parseFrontendOrigins(environment.FRONTEND_ORIGIN)
+
+  return { mongoUri, port, databaseName, frontendOrigins }
+}
 
 const locations = new Set([
   'Colindale',
@@ -238,18 +319,16 @@ app.use((error, request, response, next) => {
 })
 
 export async function startServer() {
-  const uri = process.env.MONGODB_URI
-  if (!uri) {
-    throw new Error('MONGODB_URI is required. Add it to the backend .env file.')
-  }
+  const config = loadConfig()
+  allowedOrigins.splice(0, allowedOrigins.length, ...config.frontendOrigins)
 
-  const mongoClient = new MongoClient(uri)
+  const mongoClient = new MongoClient(config.mongoUri)
   await mongoClient.connect()
   app.locals.mongoClient = mongoClient
-  app.locals.database = mongoClient.db(databaseName)
+  app.locals.database = mongoClient.db(config.databaseName)
 
-  const server = app.listen(port, () => {
-    console.log(`After-school API listening on port ${port}`)
+  const server = app.listen(config.port, () => {
+    console.log(`After-school API listening on port ${config.port}`)
   })
 
   server.on('close', () => mongoClient.close())
