@@ -113,10 +113,10 @@ test('static image middleware serves an existing image and returns 404 for a mis
   assert.match(await imageResponse.text(), /Mathematics lesson illustration/)
 
   const missingImageResponse = await fetch(`${baseUrl}/images/does-not-exist.svg`)
-  const missingImageBody = await missingImageResponse.text()
+  const missingImageBody = await missingImageResponse.json()
 
   assert.equal(missingImageResponse.status, 404)
-  assert.match(missingImageBody, /Cannot GET \/images\/does-not-exist\.svg/)
+  assert.deepEqual(missingImageBody, { error: 'Image not found: /does-not-exist.svg' })
 })
 
 function createLessonFixture() {

@@ -116,6 +116,11 @@ app.use(cors({ origin: allowedOrigins }))
 app.use(express.json({ limit: '100kb' }))
 app.use('/images', express.static(path.join(path.dirname(fileURLToPath(import.meta.url)), 'images')))
 
+// express.static calls next() when the file does not exist, so this runs only for missing images.
+app.use('/images', (request, response) => {
+  response.status(404).json({ error: `Image not found: ${request.path}` })
+})
+
 function getCollection(request, name) {
   return request.app.locals.database.collection(name)
 }
